@@ -1,0 +1,10 @@
+# Secret credentials — never commit the real .env
+.env
+
+# Python runtime artifacts
+__pycache__/
+*.pyc
+venv/
+
+# Runtime state (auto-generated when the app runs)
+settings.json

@@ -1,0 +1,9 @@
+{
+  "name": "Red Line To Work",
+  "short_name": "To Work",
+  "start_url": "/work/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": []
+}

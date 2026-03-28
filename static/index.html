@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Train">
+  <link rel="manifest" href="/manifest.json">
+  <title>Train</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --c-red:    #ff3b30;
+      --c-orange: #ff9f0a;
+      --c-yellow: #ffd60a;
+      --c-white:  #ffffff;
+      --c-dim:    #333;
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: #000;
+      color: #fff;
+      font-family: -apple-system, 'Helvetica Neue', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ── header ── */
+    #header {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: max(env(safe-area-inset-top, 0px), 36px) 20px 0;
+      flex-shrink: 0;
+    }
+
+    #tabs {
+      display: flex;
+      gap: 24px;
+    }
+
+    .tab {
+      font-size: clamp(14px, 4.2vw, 19px);
+      font-weight: 300;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      opacity: 0.22;
+      cursor: pointer;
+      padding: 6px 0 8px;
+      border-bottom: 1.5px solid transparent;
+      transition: opacity 0.22s, border-color 0.22s;
+      user-select: none;
+    }
+    .tab.active {
+      opacity: 1;
+      border-bottom-color: #fff;
+    }
+
+    #header-actions {
+      display: flex;
+      gap: 18px;
+      align-items: center;
+    }
+
+    .icon-btn {
+      background: none;
+      border: none;
+      color: rgba(255,255,255,0.28);
+      cursor: pointer;
+      padding: 4px;
+      line-height: 1;
+      transition: color 0.2s;
+      font-size: 20px;
+    }
+    .icon-btn:hover { color: rgba(255,255,255,0.75); }
+
+    /* ── stage ── */
+    #stage {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0 24px;
+      gap: 4vh;
+      min-height: 0;
+    }
+
+    /* countdown */
+    #countdown-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    #timer {
+      font-size: clamp(76px, 23vw, 170px);
+      font-weight: 100;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      transition: color 0.4s ease;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #sub {
+      margin-top: 1.2vh;
+      font-size: clamp(11px, 3.5vw, 16px);
+      font-weight: 300;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      opacity: 0.35;
+    }
+
+    /* map — always visible beneath countdown */
+    #map-stage {
+      display: flex;
+      width: 100%;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    #map-svg-wrap {
+      width: 100%;
+      padding: 0 4px;
+    }
+
+    #map-svg {
+      width: 100%;
+      overflow: visible;
+    }
+
+    /* ── info bar (below stage) ── */
+    #info-bar {
+      flex-shrink: 0;
+      width: 100%;
+      padding: 0 24px;
+      margin-top: 2vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .info-line {
+      font-size: clamp(13px, 4.2vw, 18px);
+      font-weight: 300;
+      letter-spacing: 0.06em;
+      opacity: 0.78;
+      text-align: center;
+    }
+
+    .info-label {
+      opacity: 0.5;
+      margin-right: 5px;
+    }
+
+    /* ── upcoming trains ── */
+    #upcoming {
+      flex-shrink: 0;
+      width: 100%;
+      padding: 0 24px;
+      margin-top: 2.2vh;
+      margin-bottom: max(env(safe-area-inset-bottom, 0px), 28px);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .upcoming-row {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      font-size: clamp(12px, 3.7vw, 16px);
+      font-weight: 300;
+      letter-spacing: 0.04em;
+      opacity: 0.52;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .upcoming-row .piece {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .upcoming-row .lbl {
+      opacity: 0.6;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-size: 0.85em;
+    }
+
+    .upcoming-sep {
+      opacity: 0.25;
+    }
+
+    /* ── settings modal ── */
+    #settings-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.82);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    #settings-overlay.open { display: flex; }
+
+    #settings-modal {
+      width: min(340px, 88vw);
+      background: #111;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 18px;
+      padding: 28px 24px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    #settings-modal h2 {
+      font-size: 15px;
+      font-weight: 400;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      opacity: 0.55;
+      text-align: center;
+    }
+
+    .settings-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .settings-section-label {
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      opacity: 0.35;
+      padding-bottom: 2px;
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+    }
+
+    .settings-field {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .settings-field label {
+      font-size: 14px;
+      font-weight: 300;
+      opacity: 0.75;
+      flex: 1;
+    }
+
+    .settings-field .field-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .settings-field input {
+      width: 54px;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 300;
+      text-align: center;
+      padding: 6px 4px;
+      outline: none;
+    }
+    .settings-field input:focus {
+      border-color: rgba(255,255,255,0.35);
+    }
+
+    .settings-field .unit {
+      font-size: 12px;
+      opacity: 0.35;
+    }
+
+    .settings-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .settings-actions button {
+      flex: 1;
+      padding: 10px;
+      border-radius: 10px;
+      border: none;
+      font-size: 14px;
+      font-weight: 400;
+      cursor: pointer;
+      letter-spacing: 0.04em;
+    }
+
+    #btn-cancel {
+      background: rgba(255,255,255,0.07);
+      color: rgba(255,255,255,0.6);
+    }
+
+    #btn-save {
+      background: #fff;
+      color: #000;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- header -->
+  <div id="header">
+    <div id="tabs">
+      <div class="tab active" data-mode="home">To Home</div>
+      <div class="tab"        data-mode="work">To Work</div>
+    </div>
+    <div id="header-actions">
+      <button class="icon-btn" id="btn-settings" title="Walk time settings">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="10" cy="10" r="2.8"/>
+          <path d="M10 1v2M10 17v2M1 10h2M17 10h2
+                   M3.22 3.22l1.42 1.42M15.36 15.36l1.42 1.42
+                   M3.22 16.78l1.42-1.42M15.36 4.64l1.42-1.42"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- main stage -->
+  <div id="stage">
+
+    <!-- countdown view -->
+    <div id="countdown-stage">
+      <div id="timer">--:--</div>
+      <div id="sub">loading</div>
+    </div>
+
+    <!-- map view -->
+    <div id="map-stage">
+      <div id="map-svg-wrap">
+        <svg id="map-svg" height="138" viewBox="0 0 320 138" xmlns="http://www.w3.org/2000/svg">
+          <!-- rendered by JS -->
+        </svg>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- info bar -->
+  <div id="info-bar">
+    <div class="info-line" id="info-departs"></div>
+    <div class="info-line" id="info-arrival"></div>
+  </div>
+
+  <!-- upcoming trains -->
+  <div id="upcoming">
+    <div class="upcoming-row" id="upcoming-1"></div>
+    <div class="upcoming-row" id="upcoming-2"></div>
+  </div>
+
+  <!-- settings modal -->
+  <div id="settings-overlay">
+    <div id="settings-modal">
+      <h2>Walk Times</h2>
+
+      <div class="settings-section">
+        <div class="settings-section-label">To Work</div>
+        <div class="settings-field">
+          <label>Home → Alewife</label>
+          <div class="field-wrap">
+            <input type="number" id="s-home-to-ale" min="0" max="60">
+            <span class="unit">min</span>
+          </div>
+        </div>
+        <div class="settings-field">
+          <label>Kendall → Office</label>
+          <div class="field-wrap">
+            <input type="number" id="s-ken-to-work" min="0" max="60">
+            <span class="unit">min</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-label">To Home</div>
+        <div class="settings-field">
+          <label>Work → Kendall</label>
+          <div class="field-wrap">
+            <input type="number" id="s-work-to-ken" min="0" max="60">
+            <span class="unit">min</span>
+          </div>
+        </div>
+        <div class="settings-field">
+          <label>Alewife → Home</label>
+          <div class="field-wrap">
+            <input type="number" id="s-ale-to-home" min="0" max="60">
+            <span class="unit">min</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-actions">
+        <button id="btn-cancel">Cancel</button>
+        <button id="btn-save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  // ── config ──────────────────────────────────────────────────────────────────
+  const API = {
+    home:     '/api/countdown',
+    work:     '/api/work',
+    vehicles: (m) => `/api/vehicles/${m}`,
+    settings: '/api/settings',
+  };
+
+  // ── state ───────────────────────────────────────────────────────────────────
+  let mode        = 'home';
+  let state       = null;
+  let syncedAt    = null;
+  let vehicles    = [];
+  let mapStations = [];   // populated from API, varies per mode
+
+  // ── helpers ─────────────────────────────────────────────────────────────────
+  function elapsed() {
+    return syncedAt ? (Date.now() - syncedAt) / 1000 : 0;
+  }
+
+  function fmt(sec) {
+    // Always show M:SS for positive values; clamp at 0:00 for negatives
+    const s  = Math.max(0, Math.abs(Math.round(sec)));
+    const m  = Math.floor(s / 60);
+    const ss = String(s % 60).padStart(2, '0');
+    return `${m}:${ss}`;
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+
+  function timerColor(secs) {
+    if (secs > 120) return 'var(--c-white)';
+    if (secs > 60)  return 'var(--c-yellow)';
+    if (secs > 30)  return 'var(--c-orange)';
+    return 'var(--c-red)';
+  }
+
+  // Find the next valid upcoming train after the current one
+  function findNext(currentIso, e) {
+    return (state.upcoming || []).find(
+      t => t.departure_time !== currentIso && (t.seconds_to_leave - e) > 0
+    ) || null;
+  }
+
+  // ── data sync ────────────────────────────────────────────────────────────────
+  async function syncCountdown() {
+    try {
+      const r  = await fetch(API[mode]);
+      state    = await r.json();
+      syncedAt = Date.now();
+    } catch (e) { console.warn('sync failed', e); }
+  }
+
+  async function syncVehicles() {
+    try {
+      const r     = await fetch(API.vehicles(mode));
+      const d     = await r.json();
+      vehicles    = d.vehicles  || [];
+      mapStations = d.stations  || [];
+    } catch (e) { console.warn('vehicle sync failed', e); }
+  }
+
+  // ── tabs ────────────────────────────────────────────────────────────────────
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      if (tab.dataset.mode === mode) return;
+      mode = tab.dataset.mode;
+      document.querySelectorAll('.tab').forEach(t =>
+        t.classList.toggle('active', t === tab)
+      );
+      state = null; syncedAt = null; vehicles = []; mapStations = [];
+      render();
+      syncCountdown();
+      syncVehicles();
+    });
+  });
+
+  // ── settings ─────────────────────────────────────────────────────────────────
+  const overlay = document.getElementById('settings-overlay');
+
+  document.getElementById('btn-settings').addEventListener('click', async () => {
+    // Fetch fresh settings before opening
+    try {
+      const r = await fetch(API.settings);
+      const s = await r.json();
+      document.getElementById('s-home-to-ale').value = Math.round(s.walk_home_to_alewife / 60);
+      document.getElementById('s-ken-to-work').value = Math.round(s.walk_kendall_to_work  / 60);
+      document.getElementById('s-work-to-ken').value = Math.round(s.walk_work_to_kendall  / 60);
+      document.getElementById('s-ale-to-home').value = Math.round(s.walk_alewife_to_home  / 60);
+    } catch (e) { console.warn(e); }
+    overlay.classList.add('open');
+  });
+
+  document.getElementById('btn-cancel').addEventListener('click', () => {
+    overlay.classList.remove('open');
+  });
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) overlay.classList.remove('open');
+  });
+
+  document.getElementById('btn-save').addEventListener('click', async () => {
+    const body = {
+      walk_home_to_alewife: parseInt(document.getElementById('s-home-to-ale').value) * 60,
+      walk_kendall_to_work: parseInt(document.getElementById('s-ken-to-work').value) * 60,
+      walk_work_to_kendall: parseInt(document.getElementById('s-work-to-ken').value) * 60,
+      walk_alewife_to_home: parseInt(document.getElementById('s-ale-to-home').value) * 60,
+    };
+    // Validate
+    for (const v of Object.values(body)) {
+      if (isNaN(v) || v < 0 || v > 3600) return;
+    }
+    try {
+      await fetch(API.settings, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      overlay.classList.remove('open');
+      // Re-sync so new walk times are reflected immediately
+      await syncCountdown();
+      render();
+    } catch (e) { console.warn('save failed', e); }
+  });
+
+  // ── map rendering ────────────────────────────────────────────────────────────
+  function renderMap() {
+    const svg = document.getElementById('map-svg');
+    const W = 320, H = 130;
+    const PAD = 22, TRACK_Y = 90;
+    const TRAIN_Y = TRACK_Y - 28;
+    const STATION_LABEL_Y = TRACK_Y + 20;
+    const trackW = W - PAD * 2;
+    const stationX = (pos) => PAD + pos * trackW;
+
+    let html = '';
+
+    // Track line
+    html += `<line x1="${PAD}" y1="${TRACK_Y}" x2="${W - PAD}" y2="${TRACK_Y}"
+               stroke="#242424" stroke-width="2.5" stroke-linecap="round"/>`;
+
+    // Direction arrows — replace text label with subtle SVG arrows
+    const ARROW_Y    = 14;
+    const ARROW_HALF = 20;   // half-length of arrow shaft (total shaft = 40px ≈ 5 chars)
+    const HEAD       = 6;    // arrowhead depth
+    const ARROW_CLR  = 'rgba(255,255,255,0.38)';
+
+    if (mode === 'work') {
+      // Two right-pointing arrows: one per half (approaching / departing)
+      const centers = [PAD + trackW * 0.25, PAD + trackW * 0.75];
+      for (const cx of centers) {
+        const x1 = cx - ARROW_HALF, x2 = cx + ARROW_HALF;
+        html += `<line x1="${x1}" y1="${ARROW_Y}" x2="${x2}" y2="${ARROW_Y}"
+                   stroke="${ARROW_CLR}" stroke-width="1.5" stroke-linecap="round"/>`;
+        html += `<polygon points="${x2},${ARROW_Y-4} ${x2},${ARROW_Y+4} ${x2+HEAD},${ARROW_Y}"
+                   fill="${ARROW_CLR}"/>`;
+      }
+    } else {
+      // Single left-pointing arrow centred (trains move right → left)
+      const x1 = W/2 + ARROW_HALF, x2 = W/2 - ARROW_HALF;
+      html += `<line x1="${x1}" y1="${ARROW_Y}" x2="${x2}" y2="${ARROW_Y}"
+                 stroke="${ARROW_CLR}" stroke-width="1.5" stroke-linecap="round"/>`;
+      html += `<polygon points="${x2},${ARROW_Y-4} ${x2},${ARROW_Y+4} ${x2-HEAD},${ARROW_Y}"
+                 fill="${ARROW_CLR}"/>`;
+    }
+
+    // Station dots + labels
+    // Bold/large: the key station for each map view (Ale for work, Ken for home)
+    const keyStation = mode === 'work' ? 'Ale' : 'Ken';
+    for (const st of mapStations) {
+      const x       = stationX(st.position);
+      const isKey   = st.label === keyStation;
+      const fontSize = isKey ? 20 : 13;
+      const weight   = isKey ? 600 : 300;
+      const opacity  = isKey ? 0.90 : 0.62;
+      html += `<circle cx="${x}" cy="${TRACK_Y}" r="4" fill="#1c1c1c" stroke="#484848" stroke-width="1.5"/>`;
+      html += `<text x="${x}" y="${STATION_LABEL_Y}" text-anchor="middle"
+                 font-family="-apple-system,sans-serif" font-size="${fontSize}" font-weight="${weight}"
+                 letter-spacing="0.5" fill="rgba(255,255,255,${opacity})">${st.label}</text>`;
+    }
+
+    // Group trains at the same visual position → single dot with count badge.
+    const groups = new Map();
+    for (const v of vehicles) {
+      const key = Math.round(v.position * 40) / 40;   // snap to nearest 0.025
+      if (!groups.has(key)) groups.set(key, 0);
+      groups.set(key, groups.get(key) + 1);
+    }
+
+    for (const [posKey, count] of groups) {
+      const x = stationX(posKey);
+      const r = count > 1 ? 9 : 6.5;
+      html += `<line x1="${x}" y1="${TRAIN_Y + r}" x2="${x}" y2="${TRACK_Y - 4}"
+                 stroke="rgba(255,59,48,0.25)" stroke-width="1" stroke-dasharray="2,3"/>`;
+      html += `<circle cx="${x}" cy="${TRAIN_Y}" r="${r}" fill="#ff3b30" opacity="0.92"/>`;
+      if (count > 1) {
+        html += `<text x="${x}" y="${TRAIN_Y + 5}" text-anchor="middle"
+                   font-family="-apple-system,sans-serif" font-size="11" font-weight="500"
+                   fill="#fff">${count}</text>`;
+      }
+    }
+
+    svg.innerHTML = html;
+  }
+
+  // ── main render ──────────────────────────────────────────────────────────────
+  function render() {
+    const timerEl    = document.getElementById('timer');
+    const subEl      = document.getElementById('sub');
+    const departsEl  = document.getElementById('info-departs');
+    const arrivalEl  = document.getElementById('info-arrival');
+    const up1El      = document.getElementById('upcoming-1');
+    const up2El      = document.getElementById('upcoming-2');
+
+    // Map is always visible — update every render tick
+    renderMap();
+
+    // ── no data ──
+    if (!state || !state.target) {
+      timerEl.textContent  = '--';
+      timerEl.style.color  = 'var(--c-dim)';
+      subEl.textContent    = state ? 'no service' : 'connecting…';
+      departsEl.textContent = '';
+      arrivalEl.textContent = '';
+      up1El.innerHTML = '';
+      up2El.innerHTML = '';
+      return;
+    }
+
+    const e      = elapsed();
+    let secs     = Math.round(state.target.seconds_to_leave - e);
+    let depIso   = state.target.departure_time;
+    let estArr   = state.target.est_arrival_time;
+    let estLive  = state.target.est_arrival_live;
+
+    // If this train's window closed completely, advance to next
+    if (secs <= 0) {
+      const next = findNext(depIso, e);
+      if (!next) {
+        timerEl.textContent   = '--';
+        timerEl.style.color   = 'var(--c-dim)';
+        subEl.textContent     = 'no upcoming trains';
+        departsEl.textContent = '';
+        arrivalEl.textContent = '';
+        up1El.innerHTML = '';
+        up2El.innerHTML = '';
+        return;
+      }
+      secs   = Math.round(next.seconds_to_leave - e);
+      depIso = next.departure_time;
+      estArr = next.est_arrival_time;
+      estLive = next.est_arrival_live;
+    }
+
+    timerEl.textContent = fmt(secs);
+    timerEl.style.color = timerColor(secs);
+    subEl.textContent   = 'until you must leave';
+    subEl.style.opacity = secs > 120 ? '0.35' : secs > 60 ? '0.55' : '0.75';
+
+    // ── info bar ──
+    const depLabel   = state.dep_label || 'Station';
+    const depTime    = fmtTime(depIso);
+    const arrTime    = fmtTime(estArr);
+    const arrSuffix  = (!estLive && estArr) ? ' ~' : '';  // tilde if fallback estimate
+
+    departsEl.innerHTML =
+      `<span class="info-label">Departs ${depLabel}</span>${depTime}`;
+    arrivalEl.innerHTML =
+      `<span class="info-label">Est arrival</span>${arrTime}${arrSuffix}`;
+
+    // ── upcoming rows ──
+    // Collect the next 2 trains after the current one
+    const upcomingRest = (state.upcoming || [])
+      .filter(t => t.departure_time !== depIso && (t.seconds_to_leave - e) > 0)
+      .slice(0, 2);
+
+    const upcomingEls = [up1El, up2El];
+    upcomingEls.forEach((el, i) => {
+      const t = upcomingRest[i];
+      if (!t) { el.innerHTML = ''; return; }
+      const leaveIn  = Math.max(0, Math.round(t.seconds_to_leave - e));
+      const arrT     = fmtTime(t.est_arrival_time);
+      const approx   = (!t.est_arrival_live && t.est_arrival_time) ? '~' : '';
+      el.innerHTML =
+        `<span class="piece"><span class="lbl">Leave in</span> ${fmt(leaveIn)}</span>`+
+        `<span class="upcoming-sep">·</span>`+
+        `<span class="piece"><span class="lbl">Est arrival</span> ${approx}${arrT}</span>`;
+    });
+  }
+
+  // ── wake lock ─────────────────────────────────────────────────────────────────
+  async function keepAwake() {
+    if ('wakeLock' in navigator) {
+      try { await navigator.wakeLock.request('screen'); } catch (_) {}
+    }
+  }
+  keepAwake();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') keepAwake();
+  });
+
+  // ── boot ─────────────────────────────────────────────────────────────────────
+  syncCountdown();
+  syncVehicles();
+
+  setInterval(syncCountdown, 30_000);
+  setInterval(syncVehicles,   1_000);   // poll server every 1 s (server fetches MBTA every 5 s)
+  setInterval(render,           500);
+
+  render();
+  </script>
+</body>
+</html>

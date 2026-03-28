@@ -1,0 +1,15 @@
+[Unit]
+Description=MBTA Red Line Timer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=salzub
+WorkingDirectory=/home/salzub/mbta-timer
+ExecStart=/home/salzub/mbta-timer/venv/bin/uvicorn server:app --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

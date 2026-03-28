@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="To Work">
+  <link rel="manifest" href="/work/manifest.json">
+  <title>To Work</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: #000;
+      color: #fff;
+      font-family: -apple-system, 'Helvetica Neue', sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+
+    #timer {
+      font-size: clamp(72px, 26vw, 180px);
+      font-weight: 100;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      transition: color 0.4s ease;
+    }
+
+    #sub {
+      margin-top: 2vh;
+      font-size: clamp(11px, 3.8vw, 17px);
+      font-weight: 300;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      opacity: 0.35;
+      transition: opacity 0.4s ease, font-size 0.3s ease, color 0.4s ease;
+    }
+
+    #footer {
+      position: fixed;
+      bottom: max(env(safe-area-inset-bottom, 0px), 28px);
+      font-size: clamp(13px, 4vw, 18px);
+      opacity: 0.65;
+      letter-spacing: 0.04em;
+      text-align: center;
+      color: #fff;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.15; }
+    }
+    .pulsing { animation: pulse 0.75s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="timer">--:--</div>
+    <div id="sub">loading</div>
+  </div>
+  <div id="footer"></div>
+
+  <script>
+    let state    = null;
+    let syncedAt = null;
+
+    /* ── data ── */
+    async function sync() {
+      try {
+        const r = await fetch('/api/work');
+        state    = await r.json();
+        syncedAt = Date.now();
+      } catch (e) {
+        console.warn('sync failed', e);
+      }
+    }
+
+    /* ── helpers ── */
+    function fmt(totalSec) {
+      const s = Math.abs(Math.round(totalSec));
+      const m = Math.floor(s / 60);
+      const ss = String(s % 60).padStart(2, '0');
+      return `${m}:${ss}`;
+    }
+
+    function localTime(iso) {
+      return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function elapsed() {
+      return syncedAt ? (Date.now() - syncedAt) / 1000 : 0;
+    }
+
+    /* ── render ── */
+    function render() {
+      const timerEl  = document.getElementById('timer');
+      const subEl    = document.getElementById('sub');
+      const footerEl = document.getElementById('footer');
+
+      timerEl.classList.remove('pulsing');
+
+      /* no data yet */
+      if (!state || !state.target) {
+        timerEl.textContent  = '--';
+        timerEl.style.color  = '#333';
+        subEl.textContent    = state ? 'no service' : 'connecting…';
+        subEl.style.opacity  = '0.25';
+        subEl.style.fontSize = '';
+        subEl.style.color    = '';
+        footerEl.textContent = '';
+        return;
+      }
+
+      const e    = elapsed();
+      let secs   = Math.round(state.target.seconds_to_leave - e);
+      let depIso = state.target.departure_time;
+
+      /* if leave-window closed, try next train from upcoming list */
+      if (secs < -60) {
+        const next = (state.upcoming || []).find(
+          t => t.seconds_to_leave - e > -60 && t.departure_time !== depIso
+        );
+        if (next) {
+          secs   = Math.round(next.seconds_to_leave - e);
+          depIso = next.departure_time;
+        } else {
+          timerEl.textContent  = '--';
+          timerEl.style.color  = '#333';
+          subEl.textContent    = 'no upcoming trains';
+          subEl.style.opacity  = '0.25';
+          subEl.style.fontSize = '';
+          subEl.style.color    = '';
+          footerEl.textContent = '';
+          return;
+        }
+      }
+
+      footerEl.textContent = `train departs Alewife  ${localTime(depIso)}`;
+      subEl.style.fontSize = '';
+      subEl.style.color    = '';
+
+      if (secs > 120) {
+        timerEl.textContent  = fmt(secs);
+        timerEl.style.color  = '#ffffff';
+        subEl.textContent    = 'until you must leave';
+        subEl.style.opacity  = '0.35';
+      } else if (secs > 60) {
+        timerEl.textContent  = fmt(secs);
+        timerEl.style.color  = '#ffd60a';
+        subEl.textContent    = 'until you must leave';
+        subEl.style.opacity  = '0.6';
+      } else if (secs > 0) {
+        timerEl.textContent  = fmt(secs);
+        timerEl.style.color  = '#ff9f0a';
+        subEl.textContent    = 'until you must leave';
+        subEl.style.opacity  = '0.85';
+      } else {
+        /* LEAVE NOW */
+        timerEl.textContent  = 'LEAVE';
+        timerEl.style.color  = '#ff3b30';
+        subEl.textContent    = 'NOW';
+        subEl.style.color    = '#ff3b30';
+        subEl.style.opacity  = '1';
+        subEl.style.fontSize = 'clamp(28px, 9vw, 56px)';
+
+        const nextTrain = (state.upcoming || []).find(
+          t => t.departure_time !== depIso && t.seconds_to_leave - e > -60
+        );
+        if (nextTrain) {
+          const nextSecs = Math.round(nextTrain.seconds_to_leave - e);
+          footerEl.textContent = `next window in  ${fmt(nextSecs)}`;
+        } else {
+          footerEl.textContent = '';
+        }
+      }
+    }
+
+    /* ── screen wake lock ── */
+    async function keepAwake() {
+      if ('wakeLock' in navigator) {
+        try { await navigator.wakeLock.request('screen'); } catch (_) {}
+      }
+    }
+    keepAwake();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') keepAwake();
+    });
+
+    /* ── boot ── */
+    sync();
+    setInterval(sync, 30_000);
+    setInterval(render, 1_000);
+    render();
+  </script>
+</body>
+</html>
